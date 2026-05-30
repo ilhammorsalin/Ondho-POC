@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ondho.ai Chrome Extension POC</title>
+    <style>
+        :root {
+            --chrome: #202124;
+            --chrome-soft: #35363a;
+            --ink: #111827;
+            --muted: #6b7280;
+            --line: #e5e7eb;
+            --neutral: #0f9f6e;
+            --neutral-soft: #e7f8f0;
+            --neutral-border: #b7ead2;
+            --anti: #dc2626;
+            --anti-soft: #fff1f2;
+            --anti-border: #fecdd3;
+            --pro: #2563eb;
+            --pro-soft: #eff6ff;
+            --pro-border: #bfdbfe;
+            --brand: #1d4ed8;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            margin: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        body {
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: #0f172a;
+            color: var(--ink);
+            overflow: hidden;
+        }
+
+        button {
+            font: inherit;
+        }
+
+        .browser-frame {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background: #fff;
+        }
+
+        .chrome-bar {
+            height: 44px;
+            flex: 0 0 44px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 0 12px;
+            background: var(--chrome);
+            color: #e8eaed;
+        }
+
+        .window-controls {
+            display: flex;
+            gap: 6px;
+            padding-right: 6px;
+        }
+
+        .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: block;
+        }
+
+        .dot.red { background: #ef665b; }
+        .dot.yellow { background: #f4bf4f; }
+        .dot.green { background: #57c45d; }
+
+        .nav-icons {
+            display: flex;
+            gap: 7px;
+        }
+
+        .nav-button {
+            min-width: 22px;
+            height: 24px;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            color: #a8afb8;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        .nav-button:disabled {
+            cursor: default;
+            opacity: 0.46;
+        }
+
+        .nav-button:not(:disabled):hover,
+        .nav-button:not(:disabled):focus-visible {
+            outline: 0;
+            background: rgba(255, 255, 255, 0.08);
+            color: #f8fafc;
+        }
+
+        .address-bar {
+            min-width: 0;
+            height: 30px;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 0 14px;
+            border-radius: 999px;
+            background: var(--chrome-soft);
+            color: #cbd5e1;
+            font-size: 13px;
+            white-space: nowrap;
+            overflow: hidden;
+        }
+
+        .address-bar span:last-child {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .lock {
+            color: #8fd6a5;
+            flex: 0 0 auto;
+        }
+
+        .extension-button {
+            position: relative;
+            width: 30px;
+            height: 30px;
+            border: 0;
+            border-radius: 8px;
+            background: #f8fafc;
+            color: #0f172a;
+            display: grid;
+            place-items: center;
+            font-weight: 800;
+            font-size: 14px;
+            cursor: default;
+            box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.15);
+            transition: box-shadow 180ms ease, transform 180ms ease;
+        }
+
+        .extension-button.active {
+            transform: translateY(-1px);
+            box-shadow:
+                0 0 0 3px rgba(15, 159, 110, 0.32),
+                inset 0 0 0 1px rgba(15, 159, 110, 0.4);
+        }
+
+        .stage {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            overflow: hidden;
+            background: #fff;
+        }
+
+        .site-shot {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: top center;
+            display: block;
+            transition: opacity 220ms ease, filter 220ms ease;
+        }
+
+        .site-shot.loading {
+            filter: saturate(0.95) brightness(0.78);
+        }
+
+        .preload {
+            display: none;
+        }
+
+        .clickable-zone {
+            position: absolute;
+            border: 2px solid transparent;
+            border-radius: 6px;
+            cursor: pointer;
+            background: transparent;
+            z-index: 5;
+            transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+        }
+
+        .clickable-zone:hover,
+        .clickable-zone:focus-visible {
+            outline: 0;
+            border-color: rgba(29, 78, 216, 0.78);
+            background: rgba(29, 78, 216, 0.07);
+            box-shadow: 0 0 0 5px rgba(29, 78, 216, 0.12);
+        }
+
+        .article-mode .clickable-zone {
+            display: none;
+        }
+
+        .demo-hint {
+            position: absolute;
+            left: 28px;
+            bottom: 24px;
+            z-index: 7;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            max-width: min(420px, calc(100vw - 56px));
+            padding: 12px 15px;
+            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.88);
+            color: #f8fafc;
+            font-size: 14px;
+            line-height: 1.35;
+            box-shadow: 0 16px 40px rgba(15, 23, 42, 0.26);
+            transition: opacity 220ms ease, transform 220ms ease;
+        }
+
+        .demo-hint strong {
+            font-weight: 700;
+        }
+
+        .demo-hint.hidden {
+            opacity: 0;
+            transform: translateY(8px);
+            pointer-events: none;
+        }
+
+        .hint-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #60a5fa;
+            box-shadow: 0 0 0 6px rgba(96, 165, 250, 0.2);
+            flex: 0 0 auto;
+        }
+
+        .loading-layer {
+            position: absolute;
+            inset: 0;
+            z-index: 12;
+            display: grid;
+            place-items: center;
+            background: rgba(255, 255, 255, 0.35);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 180ms ease;
+        }
+
+        .loading-layer.active {
+            opacity: 1;
+        }
+
+        .spinner {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            border: 4px solid rgba(29, 78, 216, 0.22);
+            border-top-color: var(--brand);
+            animation: spin 760ms linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .popup {
+            --bias: var(--neutral);
+            --bias-soft: var(--neutral-soft);
+            --bias-border: var(--neutral-border);
+            --meter-position: 50%;
+            position: absolute;
+            top: 18px;
+            right: 24px;
+            z-index: 20;
+            width: min(360px, calc(100vw - 32px));
+            border-radius: 12px;
+            background: #fff;
+            border: 1px solid rgba(15, 23, 42, 0.09);
+            box-shadow:
+                0 24px 70px rgba(15, 23, 42, 0.28),
+                0 4px 14px rgba(15, 23, 42, 0.12);
+            opacity: 0;
+            transform: translateY(-12px) scale(0.97);
+            pointer-events: none;
+            transition: opacity 220ms ease, transform 260ms cubic-bezier(.2,.9,.2,1);
+            overflow: hidden;
+        }
+
+        .popup.visible {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            pointer-events: auto;
+        }
+
+        .popup.bias-anti {
+            --bias: var(--anti);
+            --bias-soft: var(--anti-soft);
+            --bias-border: var(--anti-border);
+            --meter-position: 18%;
+        }
+
+        .popup.bias-neutral {
+            --bias: var(--neutral);
+            --bias-soft: var(--neutral-soft);
+            --bias-border: var(--neutral-border);
+            --meter-position: 50%;
+        }
+
+        .popup.bias-pro {
+            --bias: var(--pro);
+            --bias-soft: var(--pro-soft);
+            --bias-border: var(--pro-border);
+            --meter-position: 82%;
+        }
+
+        .popup::before {
+            content: "";
+            position: absolute;
+            top: -8px;
+            right: 34px;
+            width: 16px;
+            height: 16px;
+            background: #fff;
+            border-left: 1px solid rgba(15, 23, 42, 0.09);
+            border-top: 1px solid rgba(15, 23, 42, 0.09);
+            transform: rotate(45deg);
+        }
+
+        .popup-header {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 16px 16px 13px;
+            border-bottom: 1px solid #edf0f4;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .brand-mark {
+            width: 34px;
+            height: 34px;
+            flex: 0 0 auto;
+            border-radius: 9px;
+            display: grid;
+            place-items: center;
+            background: #0f172a;
+            color: #fff;
+            font-weight: 800;
+        }
+
+        .brand-copy {
+            min-width: 0;
+        }
+
+        .brand-name {
+            color: #0f172a;
+            font-size: 15px;
+            font-weight: 800;
+            line-height: 1.1;
+        }
+
+        .brand-subtitle {
+            margin-top: 3px;
+            color: #64748b;
+            font-size: 11px;
+            line-height: 1.2;
+        }
+
+        .close-popup {
+            width: 28px;
+            height: 28px;
+            border: 0;
+            border-radius: 999px;
+            color: #64748b;
+            background: #f1f5f9;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+        }
+
+        .close-popup:hover,
+        .close-popup:focus-visible {
+            outline: 0;
+            color: #0f172a;
+            background: #e2e8f0;
+        }
+
+        .popup-body {
+            padding: 16px;
+        }
+
+        .source-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 14px;
+            color: #64748b;
+            font-size: 12px;
+        }
+
+        .whitelist-badge {
+            flex: 0 0 auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 9px;
+            border-radius: 999px;
+            color: #0f7a55;
+            background: var(--neutral-soft);
+            font-weight: 700;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--neutral);
+        }
+
+        .verdict {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 12px;
+            align-items: center;
+            padding: 14px;
+            border: 1px solid var(--bias-border);
+            border-radius: 10px;
+            background: linear-gradient(135deg, #fff, var(--bias-soft));
+            color: var(--bias);
+            margin-bottom: 14px;
+        }
+
+        .verdict-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 999px;
+            display: grid;
+            place-items: center;
+            background: #fff;
+            color: var(--bias);
+            font-size: 20px;
+            font-weight: 900;
+            box-shadow: inset 0 0 0 1px var(--bias-border);
+        }
+
+        .verdict-title {
+            font-weight: 850;
+            font-size: 19px;
+            line-height: 1.15;
+        }
+
+        .verdict-copy {
+            margin-top: 3px;
+            color: #475569;
+            font-size: 13px;
+            line-height: 1.35;
+        }
+
+        .meter {
+            margin-bottom: 14px;
+        }
+
+        .meter-head {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 8px;
+            color: #475569;
+            font-size: 12px;
+            font-weight: 750;
+        }
+
+        .meter-track {
+            position: relative;
+            height: 9px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #fee2e2 0%, #dcfce7 50%, #dbeafe 100%);
+            overflow: hidden;
+        }
+
+        .meter-marker {
+            position: absolute;
+            top: -5px;
+            left: var(--meter-position);
+            width: 18px;
+            height: 18px;
+            border-radius: 999px;
+            background: #fff;
+            border: 4px solid var(--bias);
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+            transform: translateX(-50%);
+        }
+
+        .meter-labels {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 7px;
+            color: #94a3b8;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .article-card {
+            padding: 12px;
+            border-radius: 9px;
+            background: #f8fafc;
+            border: 1px solid #edf2f7;
+            margin-bottom: 12px;
+        }
+
+        .article-title {
+            color: #0f172a;
+            font-size: 13px;
+            font-weight: 760;
+            line-height: 1.35;
+        }
+
+        .article-meta {
+            margin-top: 6px;
+            color: #64748b;
+            font-size: 11px;
+        }
+
+        .signals {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px;
+            margin-bottom: 12px;
+        }
+
+        .signal {
+            padding: 5px 9px;
+            border-radius: 999px;
+            color: var(--bias);
+            background: var(--bias-soft);
+            border: 1px solid var(--bias-border);
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .disclaimer {
+            padding-top: 10px;
+            border-top: 1px solid #edf0f4;
+            color: #94a3b8;
+            font-size: 10.5px;
+            line-height: 1.45;
+        }
+
+        @media (max-width: 760px) {
+            .nav-icons {
+                display: none;
+            }
+
+            .chrome-bar {
+                gap: 7px;
+                padding: 0 8px;
+            }
+
+            .address-bar {
+                font-size: 12px;
+                padding: 0 10px;
+            }
+
+            .popup {
+                top: 10px;
+                right: 10px;
+            }
+
+            .demo-hint {
+                left: 12px;
+                right: 12px;
+                bottom: 12px;
+                max-width: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="browser-frame" aria-label="Ondho.ai extension demo">
+        <div class="chrome-bar" aria-label="Chrome browser frame">
+            <div class="window-controls" aria-hidden="true">
+                <span class="dot red"></span>
+                <span class="dot yellow"></span>
+                <span class="dot green"></span>
+            </div>
+            <div class="nav-icons">
+                <button class="nav-button" id="backButton" type="button" aria-label="Back to article list" disabled>&lt;</button>
+                <button class="nav-button" type="button" aria-label="Forward" disabled>&gt;</button>
+                <button class="nav-button" id="reloadButton" type="button" aria-label="Reload demo">R</button>
+            </div>
+            <div class="address-bar">
+                <span class="lock" aria-hidden="true">lock</span>
+                <span id="urlText">https://www.thedailystar.net</span>
+            </div>
+            <button class="extension-button" id="extensionButton" type="button" aria-label="Ondho.ai extension">
+                O
+            </button>
+        </div>
+
+        <section class="stage" id="stage">
+            <img
+                class="site-shot"
+                id="siteShot"
+                src="Home_many.png"
+                alt="The Daily Star politics homepage with ten article cards"
+            >
+            <div class="preload" aria-hidden="true">
+                <img src="n1.png" alt="">
+                <img src="n2.png" alt="">
+                <img src="n3.png" alt="">
+                <img src="n4.png" alt="">
+                <img src="n5.png" alt="">
+                <img src="n6.png" alt="">
+                <img src="n7.png" alt="">
+                <img src="n8.png" alt="">
+                <img src="n9.png" alt="">
+                <img src="n10.png" alt="">
+            </div>
+
+            <div id="articleTargets"></div>
+
+            <div class="demo-hint" id="demoHint">
+                <span class="hint-dot" aria-hidden="true"></span>
+                <span>Click any of the <strong>10 politics articles</strong> to open it and trigger Ondho.ai.</span>
+            </div>
+
+            <div class="loading-layer" id="loadingLayer" aria-hidden="true">
+                <div class="spinner"></div>
+            </div>
+
+            <aside class="popup bias-neutral" id="ondhoPopup" aria-label="Ondho.ai article analysis" aria-live="polite">
+                <div class="popup-header">
+                    <div class="brand">
+                        <div class="brand-mark">O</div>
+                        <div class="brand-copy">
+                            <div class="brand-name">Ondho.ai</div>
+                            <div class="brand-subtitle">News bias detector</div>
+                        </div>
+                    </div>
+                    <button class="close-popup" type="button" id="closePopup" aria-label="Close Ondho.ai popup">x</button>
+                </div>
+
+                <div class="popup-body">
+                    <div class="source-row">
+                        <span id="popupSource">The Daily Star article</span>
+                        <span class="whitelist-badge">
+                            <span class="status-dot"></span>
+                            Whitelisted
+                        </span>
+                    </div>
+
+                    <div class="verdict">
+                        <div class="verdict-icon" id="verdictIcon">=</div>
+                        <div>
+                            <div class="verdict-title" id="verdictTitle">Neutral</div>
+                            <div class="verdict-copy" id="verdictCopy">This article appears not politically biased.</div>
+                        </div>
+                    </div>
+
+                    <div class="meter">
+                        <div class="meter-head">
+                            <span>Government bias signal</span>
+                            <span id="confidenceText">91% confidence</span>
+                        </div>
+                        <div class="meter-track" aria-hidden="true">
+                            <span class="meter-marker"></span>
+                        </div>
+                        <div class="meter-labels">
+                            <span>Anti-gov</span>
+                            <span>Neutral</span>
+                            <span>Pro-gov</span>
+                        </div>
+                    </div>
+
+                    <div class="article-card">
+                        <div class="article-title" id="popupArticleTitle">Select an article</div>
+                        <div class="article-meta" id="popupArticleMeta">The Daily Star - Politics</div>
+                    </div>
+
+                    <div class="signals" id="signalTags" aria-label="Bias indicators">
+                        <span class="signal">Factual reporting</span>
+                        <span class="signal">No partisan framing</span>
+                    </div>
+
+                    <div class="disclaimer">
+                        AI-generated analysis for reader awareness. Use it as context, not as a replacement for your own judgment.
+                    </div>
+                </div>
+            </aside>
+        </section>
+    </main>
+
+    <script>
+        const HOME_IMAGE = 'Home_many.png';
+        const HOME_URL = 'https://www.thedailystar.net/news/bangladesh/politics';
+
+        const BIAS_STATES = {
+            'Anti-Gov': {
+                className: 'bias-anti',
+                icon: '!',
+                copy: 'This article appears critical of government actions, officials, or institutions.',
+                meterPosition: '18%'
+            },
+            Neutral: {
+                className: 'bias-neutral',
+                icon: '=',
+                copy: 'This article appears not politically biased.',
+                meterPosition: '50%'
+            },
+            'Pro-Gov': {
+                className: 'bias-pro',
+                icon: '+',
+                copy: 'This article appears favorable toward government performance or official framing.',
+                meterPosition: '82%'
+            }
+        };
+
+        const ARTICLES = [
+            {
+                id: 'n1',
+                image: 'n1.png',
+                title: 'Zia transformed Bangladesh in just 3.5 years: Fakhrul',
+                source: 'UNB, Dhaka - Politics',
+                bias: 'Anti-Gov',
+                confidence: '84%',
+                urlSlug: 'zia-transformed-bangladesh-just-35-years-fakhrul',
+                signals: ['Opposition framing', 'Historical comparison', 'Government contrast'],
+                zone: { x: 2.6, y: 14.5, w: 17.8, h: 39.6 }
+            },
+            {
+                id: 'n2',
+                image: 'n2.png',
+                title: "Govt's 100 days in foreign policy / BNP walks tightrope amid global shocks",
+                source: 'Porimol Palma - Politics',
+                bias: 'Neutral',
+                confidence: '88%',
+                urlSlug: 'govts-100-days-foreign-policy-bnp-walks-tightrope-amid-global-shocks',
+                signals: ['Mixed framing', 'Policy analysis', 'Context-heavy reporting'],
+                zone: { x: 21.9, y: 14.5, w: 17.8, h: 39.6 }
+            },
+            {
+                id: 'n3',
+                image: 'n3.png',
+                title: 'Law and order situation now much better: Rizvi',
+                source: 'Star Online Report - Politics',
+                bias: 'Pro-Gov',
+                confidence: '79%',
+                urlSlug: 'law-and-order-situation-now-much-better-rizvi',
+                signals: ['Positive governance claim', 'Improvement framing', 'Official reassurance'],
+                zone: { x: 41.2, y: 14.5, w: 17.8, h: 39.6 }
+            },
+            {
+                id: 'n4',
+                image: 'n4.png',
+                title: 'Nasiruddin Patwary alleges police involvement in Jhenaidah attack',
+                source: 'Star Online Report - Politics',
+                bias: 'Anti-Gov',
+                confidence: '86%',
+                urlSlug: 'nasiruddin-patwary-alleges-police-involvement-jhenaidah-attack',
+                signals: ['Police criticism', 'Allegation against state actor', 'Accountability framing'],
+                zone: { x: 60.6, y: 14.5, w: 17.8, h: 39.6 }
+            },
+            {
+                id: 'n5',
+                image: 'n5.png',
+                title: "Asif Mahmud denies role in interim government's 'kitchen cabinet'",
+                source: 'Star Online Report - Politics',
+                bias: 'Neutral',
+                confidence: '82%',
+                urlSlug: 'asif-mahmud-denies-role-interim-governments-kitchen-cabinet',
+                signals: ['Denial-focused report', 'Limited evaluative language', 'Claim-response structure'],
+                zone: { x: 79.9, y: 14.5, w: 17.8, h: 39.6 }
+            },
+            {
+                id: 'n6',
+                image: 'n6.png',
+                title: 'BNP struggles to restore organisational momentum after taking office',
+                source: 'Sajjad Hossain - Politics',
+                bias: 'Neutral',
+                confidence: '80%',
+                urlSlug: 'bnp-struggles-restore-organisational-momentum-after-taking-office',
+                signals: ['Party performance analysis', 'Internal challenge framing', 'No direct state blame'],
+                zone: { x: 2.6, y: 59.3, w: 17.8, h: 38.4 }
+            },
+            {
+                id: 'n7',
+                image: 'n7.png',
+                title: 'Jamaat slams new Islami Bank chairman appointment',
+                source: 'Star Online Report - Politics',
+                bias: 'Anti-Gov',
+                confidence: '83%',
+                urlSlug: 'jamaat-slams-new-islami-bank-chairman-appointment',
+                signals: ['Appointment criticism', 'Opposition source', 'Institutional concern'],
+                zone: { x: 21.9, y: 59.3, w: 17.8, h: 38.4 }
+            },
+            {
+                id: 'n8',
+                image: 'n8.png',
+                title: 'Local polls to be held in phases from Sep-Oct, no plan to deploy army: EC',
+                source: 'Ahmed Deepto - Politics',
+                bias: 'Neutral',
+                confidence: '91%',
+                urlSlug: 'local-polls-be-held-phases-sep-oct-no-plan-deploy-army-ec',
+                signals: ['Election logistics', 'Official schedule', 'Low partisan language'],
+                zone: { x: 41.2, y: 59.3, w: 17.8, h: 38.4 }
+            },
+            {
+                id: 'n9',
+                image: 'n9.png',
+                title: 'Judges reading out verdicts written by law minister: Hasnat Abdullah',
+                source: 'Our Correspondent, Jhenaidah - Politics',
+                bias: 'Anti-Gov',
+                confidence: '89%',
+                urlSlug: 'judges-reading-out-verdicts-written-law-minister-hasnat-abdullah',
+                signals: ['Judiciary criticism', 'Ministerial influence claim', 'Institutional bias allegation'],
+                zone: { x: 60.6, y: 59.3, w: 17.8, h: 38.4 }
+            },
+            {
+                id: 'n10',
+                image: 'n10.png',
+                title: "People won't stand graft anymore",
+                source: 'UNB, Dhaka - Politics',
+                bias: 'Anti-Gov',
+                confidence: '81%',
+                urlSlug: 'people-wont-stand-graft-anymore',
+                signals: ['Anti-corruption framing', 'Governance criticism', 'Public accountability'],
+                zone: { x: 79.9, y: 59.3, w: 17.8, h: 38.4 }
+            }
+        ];
+
+        const stage = document.getElementById('stage');
+        const siteShot = document.getElementById('siteShot');
+        const articleTargets = document.getElementById('articleTargets');
+        const loadingLayer = document.getElementById('loadingLayer');
+        const urlText = document.getElementById('urlText');
+        const popup = document.getElementById('ondhoPopup');
+        const extensionButton = document.getElementById('extensionButton');
+        const closePopupButton = document.getElementById('closePopup');
+        const demoHint = document.getElementById('demoHint');
+        const backButton = document.getElementById('backButton');
+        const reloadButton = document.getElementById('reloadButton');
+        const popupSource = document.getElementById('popupSource');
+        const verdictIcon = document.getElementById('verdictIcon');
+        const verdictTitle = document.getElementById('verdictTitle');
+        const verdictCopy = document.getElementById('verdictCopy');
+        const confidenceText = document.getElementById('confidenceText');
+        const popupArticleTitle = document.getElementById('popupArticleTitle');
+        const popupArticleMeta = document.getElementById('popupArticleMeta');
+        const signalTags = document.getElementById('signalTags');
+
+        let activeArticle = null;
+        let openTimer = null;
+
+        function renderArticleTargets() {
+            articleTargets.innerHTML = '';
+
+            ARTICLES.forEach((article) => {
+                const button = document.createElement('button');
+                button.className = 'clickable-zone';
+                button.type = 'button';
+                button.dataset.articleTarget = article.id;
+                button.setAttribute('aria-label', `Open ${article.title}`);
+                button.style.left = `${article.zone.x}%`;
+                button.style.top = `${article.zone.y}%`;
+                button.style.width = `${article.zone.w}%`;
+                button.style.height = `${article.zone.h}%`;
+                button.addEventListener('click', () => openArticle(article.id));
+                articleTargets.appendChild(button);
+            });
+        }
+
+        function updatePopup(article) {
+            const biasState = BIAS_STATES[article.bias];
+            popup.classList.remove('bias-anti', 'bias-neutral', 'bias-pro');
+            popup.classList.add(biasState.className);
+            popup.style.setProperty('--meter-position', biasState.meterPosition);
+
+            popupSource.textContent = 'The Daily Star politics article';
+            verdictIcon.textContent = biasState.icon;
+            verdictTitle.textContent = article.bias;
+            verdictCopy.textContent = biasState.copy;
+            confidenceText.textContent = `${article.confidence} confidence`;
+            popupArticleTitle.textContent = article.title;
+            popupArticleMeta.textContent = article.source;
+
+            signalTags.innerHTML = '';
+            article.signals.forEach((signal) => {
+                const tag = document.createElement('span');
+                tag.className = 'signal';
+                tag.textContent = signal;
+                signalTags.appendChild(tag);
+            });
+        }
+
+        function openArticle(articleId) {
+            const article = ARTICLES.find((item) => item.id === articleId);
+            if (!article || activeArticle) {
+                return;
+            }
+
+            activeArticle = article;
+            window.clearTimeout(openTimer);
+            popup.classList.remove('visible');
+            demoHint.classList.add('hidden');
+            siteShot.classList.add('loading');
+            loadingLayer.classList.add('active');
+            urlText.textContent = `${HOME_URL}/${article.id}/${article.urlSlug}`;
+            backButton.disabled = false;
+
+            openTimer = window.setTimeout(() => {
+                siteShot.src = article.image;
+                siteShot.alt = `The Daily Star article page: ${article.title}`;
+                stage.classList.add('article-mode');
+                loadingLayer.classList.remove('active');
+                siteShot.classList.remove('loading');
+                extensionButton.classList.add('active');
+                updatePopup(article);
+
+                window.setTimeout(() => {
+                    popup.classList.add('visible');
+                }, 240);
+            }, 560);
+        }
+
+        function returnHome() {
+            window.clearTimeout(openTimer);
+            activeArticle = null;
+            popup.classList.remove('visible');
+            stage.classList.remove('article-mode');
+            loadingLayer.classList.remove('active');
+            siteShot.classList.remove('loading');
+            siteShot.src = HOME_IMAGE;
+            siteShot.alt = 'The Daily Star politics homepage with ten article cards';
+            urlText.textContent = HOME_URL;
+            extensionButton.classList.remove('active');
+            demoHint.classList.remove('hidden');
+            backButton.disabled = true;
+        }
+
+        function closePopup() {
+            popup.classList.remove('visible');
+        }
+
+        renderArticleTargets();
+        urlText.textContent = HOME_URL;
+
+        closePopupButton.addEventListener('click', closePopup);
+        backButton.addEventListener('click', returnHome);
+        reloadButton.addEventListener('click', returnHome);
+
+        window.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                closePopup();
+            }
+        });
+    </script>
+</body>
+</html>
