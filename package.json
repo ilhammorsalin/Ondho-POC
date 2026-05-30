@@ -7,10 +7,13 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "predeploy": "npm run build",
+    "deploy": "gh-pages -d dist",
     "test": "node verify-ondho-demo.mjs",
     "test:browser": "node verify-ondho-browser.mjs"
   },
   "devDependencies": {
+    "gh-pages": "^6.3.0",
     "vite": "^8.0.14"
   }
 }
