@@ -371,6 +371,12 @@ const HOME_IMAGE = 'Home_many.png';
         backButton.addEventListener('click', returnHome);
         reloadButton.addEventListener('click', returnHome);
 
+        extensionButton.addEventListener('click', () => {
+            if (activeArticle) {
+                popup.classList.toggle('visible');
+            }
+        });
+
         window.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') {
                 closePopup();
